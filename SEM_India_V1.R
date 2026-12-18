@@ -1152,3 +1152,151 @@ cat("Common sample:", nrow(dat_common), "\n")
 cat("Results folder:", normalizePath(OUTPUT_DIR), "\n")
 cat("Bootstrap enabled:", RUN_BOOTSTRAP, "\n")
 cat("========================================\n")
+round(
+  fitMeasures(
+    fit_cfa,
+    c(
+      "chisq.scaled",
+      "df.scaled",
+      "pvalue.scaled",
+      "cfi.scaled",
+      "tli.scaled",
+      "rmsea.scaled",
+      "rmsea.ci.lower.scaled",
+      "rmsea.ci.upper.scaled",
+      "srmr"
+    )
+  ),
+  4
+)
+loadings_cfa <- subset(
+  parameterEstimates(
+    fit_cfa,
+    standardized = TRUE,
+    ci = TRUE
+  ),
+  op == "=~",
+  select = c(
+    lhs, rhs, est, se, pvalue,
+    ci.lower, ci.upper, std.all
+  )
+)
+
+print(loadings_cfa)
+round(
+  lavInspect(fit_cfa, "cor.lv"),
+  3
+)
+lavInspect(fit_cfa, "converged")
+
+lavInspect(fit_cfa, "post.check")
+
+lavInspect(fit_cfa, "theta")
+lavResiduals(
+  fit_cfa,
+  type = "cor"
+)
+fit_indices <- c(
+  "npar",
+  "chisq.scaled",
+  "df.scaled",
+  "pvalue.scaled",
+  "cfi.scaled",
+  "tli.scaled",
+  "rmsea.scaled",
+  "rmsea.ci.lower.scaled",
+  "rmsea.ci.upper.scaled",
+  "srmr"
+)
+
+round(
+  rbind(
+    Baseline = fitMeasures(fit_base_same, fit_indices),
+    Adjusted = fitMeasures(fit_adjusted, fit_indices),
+    Weighted = fitMeasures(fit_weighted, fit_indices)
+  ),
+  4
+)
+round(
+  rbind(
+    Baseline = lavInspect(fit_base_same, "r2")[
+      c("Trust", "Confidence")
+    ],
+    Adjusted = lavInspect(fit_adjusted, "r2")[
+      c("Trust", "Confidence")
+    ],
+    Weighted = lavInspect(fit_weighted, "r2")[
+      c("Trust", "Confidence")
+    ]
+  ),
+  4
+)
+models <- list(
+  Baseline = fit_base_same,
+  Adjusted = fit_adjusted,
+  Weighted = fit_weighted
+)
+
+diagnostics <- do.call(
+  rbind,
+  lapply(names(models), function(nm) {
+    
+    fit <- models[[nm]]
+    
+    data.frame(
+      Model = nm,
+      Converged = lavInspect(fit, "converged"),
+      Admissible = lavInspect(fit, "post.check"),
+      Min_indicator_residual_variance =
+        min(diag(lavInspect(fit, "theta"))),
+      Min_latent_covariance_eigenvalue =
+        min(eigen(
+          lavInspect(fit, "cov.lv"),
+          symmetric = TRUE
+        )$values)
+    )
+  })
+)
+
+print(diagnostics)
+lavInspect(fit_adjusted, "psi")
+print(common_effects, digits = 4)
+print(common_fit, digits = 4)
+print(design_summary, digits = 4)
+
+summary(weighted_dat$survey_weight)
+
+summary(table(weighted_dat$survey_psu))
+
+sum(table(weighted_dat$survey_psu) == 1)
+cfa_std <- standardizedSolution(fit_cfa)
+
+reliability_results <- do.call(
+  rbind,
+  lapply(
+    c("Insecurity", "Trust", "Confidence"),
+    function(factor_name) {
+      
+      lambda <- cfa_std$est.std[
+        cfa_std$lhs == factor_name &
+          cfa_std$op == "=~"
+      ]
+      
+      theta <- 1 - lambda^2
+      
+      CR <- sum(lambda)^2 /
+        (sum(lambda)^2 + sum(theta))
+      
+      AVE <- sum(lambda^2) /
+        (sum(lambda^2) + sum(theta))
+      
+      data.frame(
+        Construct = factor_name,
+        Composite_Reliability = CR,
+        AVE = AVE
+      )
+    }
+  )
+)
+
+print(reliability_results, digits = 4)
